@@ -58,6 +58,17 @@ h1{font-size:24px;font-weight:600;margin:4px 0 6px;letter-spacing:-.01em}
 .step input::placeholder{color:#c8c6c1;font-weight:400}
 .note{margin-top:10px}
 .note input{width:100%;padding:9px 11px;font-size:14px;border:1px solid var(--line);border-radius:10px;color:var(--ink)}
+.parts{margin-top:22px}
+.parts h3{font-size:17px;font-weight:600;margin:0 0 10px}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.pcard{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px 14px 10px}
+.pcard.done{border-color:#bcd8c6}
+.pcard .title{margin-bottom:4px}
+.pcard h2{font-size:16px;font-weight:600}
+.pcode{font-weight:600;letter-spacing:.02em;min-width:28px}
+.pic.thumb{width:46px;height:46px;aspect-ratio:auto;border-radius:8px;border:1px solid var(--line);flex:none}
+.pic.thumb .ph{font-size:9px;padding:2px}
+.pdesc{font-size:13px;color:var(--ink2)}
 .totals{margin-top:22px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px}
 .totals h3{font-size:15px;margin-bottom:10px}
 .tgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center}
@@ -105,6 +116,8 @@ h1{font-size:24px;font-weight:600;margin:4px 0 6px;letter-spacing:-.01em}
 .ib:disabled{opacity:.35;cursor:default}
 .addf{display:grid;grid-template-columns:1fr 110px auto;gap:8px;margin-bottom:6px}
 .addf input,.pinf input{padding:10px 12px;font-size:15px;border:1px solid var(--line);border-radius:10px;width:100%;color:var(--ink)}
+.addp{grid-template-columns:1fr 1fr}
+.addp #newPart{grid-column:1/-1}
 .hint{font-size:12px;color:var(--ink3);margin-bottom:18px;line-height:1.4}
 .pinf{display:grid;grid-template-columns:1fr auto;gap:8px;margin-bottom:18px}
 .lb{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;align-items:center;justify-content:center;z-index:60;cursor:zoom-out;padding:16px}
@@ -140,6 +153,8 @@ h1{font-size:24px;font-weight:600;margin:4px 0 6px;letter-spacing:-.01em}
   </div>
 
   <div class="grid" id="grid"></div>
+
+  <div class="parts" id="parts"></div>
 
   <div class="totals">
     <h3>Разом на складі</h3>
@@ -183,7 +198,7 @@ h1{font-size:24px;font-weight:600;margin:4px 0 6px;letter-spacing:-.01em}
 
 <!-- Керування -->
 <div class="modal" id="adminModal"><div class="sheet">
-  <div class="hd"><b>Керування моделями</b><button class="x" data-close aria-label="Закрити">×</button></div>
+  <div class="hd"><b>Моделі і комплектуючі</b><button class="x" data-close aria-label="Закрити">×</button></div>
   <div class="bd">
     <div class="sec">Додати модель</div>
     <div class="addf">
@@ -196,6 +211,18 @@ h1{font-size:24px;font-weight:600;margin:4px 0 6px;letter-spacing:-.01em}
     <div class="sec">Моделі на сторінці</div>
     <div class="mlist" id="mlist"></div>
 
+    <div class="sec">Комплектуючі</div>
+    <div class="addf addp">
+      <input id="newPart" placeholder="Назва, напр. Рейлінги для рушників HYBRO" list="partNames">
+      <input id="newCode" placeholder="Варіант, напр. SS">
+      <input id="newDesc" placeholder="Довжина / опис (необов'язково)">
+      <input id="newPhoto" placeholder="Назва фото без .png (необов'язково)">
+      <button class="btn p sm" id="addPart">Додати</button>
+    </div>
+    <datalist id="partNames"></datalist>
+    <div class="hint">Позиції з однаковою назвою показуються в одній картці. Якщо назву фото не вказати, сторінка шукатиме фото за кодом варіанта (напр. S.png). Одне фото можна вказати для кількох позицій.</div>
+    <div class="mlist" id="plist"></div>
+
     <div class="sec">PIN для керування</div>
     <div class="pinf">
       <input id="newPin" placeholder="Новий PIN (4 цифри)" inputmode="numeric" maxlength="4">
@@ -203,7 +230,7 @@ h1{font-size:24px;font-weight:600;margin:4px 0 6px;letter-spacing:-.01em}
     </div>
 
     <div class="sec">Новий підрахунок</div>
-    <button class="btn d sm" id="resetBtn">Обнулити всі кількості і примітки</button>
+    <button class="btn d sm" id="resetBtn">Обнулити всі кількості, комплектуючі і примітки</button>
   </div>
 </div></div>
 
@@ -225,6 +252,19 @@ const DEFAULT_PIN='1234';
 const DEFAULT_MODELS=[];
 ['900','1200'].forEach(s=>['Edge','Velvet','Grace','Frame','Loft'].forEach(n=>DEFAULT_MODELS.push({id:n.toLowerCase()+'-'+s,name:n,size:s})));
 
+const LEN={S:'300 мм',M:'450 мм',L:'600 мм'},COLOR={S:'сатин',B:'чорний'};
+/* опис рейлінга за кодом: 1-ша літера - довжина (S-300, M-450, L-600), 2-га - колір (S-сатин, B-чорний) */
+function railDesc(code){code=String(code||'');const l=LEN[code[0]],c=COLOR[code[1]];return [l,c].filter(Boolean).join(' · ');}
+function railPhoto(code){const c=String(code||'')[1];return c==='B'?'Rail-B':c==='S'?'Rail-S':'';}
+function withLen(p){
+  if(p.name!=='Рейлінги для рушників HYBRO')return p;
+  if(!p.photo&&railPhoto(p.code))p=Object.assign({},p,{photo:railPhoto(p.code)});
+  const d=railDesc(p.code);if(!d)return p;
+  /* оновлюємо лише порожній опис або той, що містить тільки довжину */
+  if(!p.desc||p.desc===LEN[String(p.code)[0]])return p.desc===d?p:Object.assign({},p,{desc:d});
+  return p;
+}
+const DEFAULT_PARTS=['SS','MS','LS','SB','MB','LB'].map(c=>({id:'trymach-'+c.toLowerCase(),name:'Рейлінги для рушників HYBRO',code:c,desc:railDesc(c),photo:railPhoto(c)}));
 const FIELDS=[
   {k:'body',label:'Корпус',sw:'',group:'Корпус'},
   {k:'w',label:'Біле',sw:'w',group:'Скло'},
@@ -234,8 +274,8 @@ const FIELDS=[
 const LOCAL_KEY='hybro-concept-local';
 
 /* ===== Стан ===== */
-let state={models:[],counts:{},pin:DEFAULT_PIN,updated:null};
-let filter='all',lastModelsSig='',online=false,docRef=null,useLocal=false;
+let state={models:[],counts:{},parts:[],partCounts:{},pin:DEFAULT_PIN,updated:null};
+let filter='all',lastModelsSig='',partsSeeded=false,online=false,docRef=null,useLocal=false;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
@@ -244,6 +284,10 @@ function setConn(st,txt){$('dot').className='dot '+(st===true?'on':st===false?'o
 function loadLocal(){
   try{const r=localStorage.getItem(LOCAL_KEY);if(r)state=JSON.parse(r);}catch(_){}
   if(!state.models||!state.models.length)state={models:DEFAULT_MODELS,counts:state.counts||{},pin:DEFAULT_PIN,updated:null};
+  if(!Array.isArray(state.parts))state.parts=DEFAULT_PARTS;
+  state.parts=state.parts.map(p=>p.name==='Тримач для рушників HYBRO'?Object.assign({},p,{name:'Рейлінги для рушників HYBRO'}):p);
+  state.parts=state.parts.map(withLen);
+  state.partCounts=state.partCounts||{};
 }
 function initStore(){
   try{
@@ -253,10 +297,20 @@ function initStore(){
     docRef=db.collection(DOC_PATH[0]).doc(DOC_PATH[1]);
     docRef.onSnapshot({includeMetadataChanges:true},snap=>{
       if(!snap.exists){
-        docRef.set({models:DEFAULT_MODELS,counts:{},pin:DEFAULT_PIN,updated:null});return;
+        docRef.set({models:DEFAULT_MODELS,counts:{},parts:DEFAULT_PARTS,partCounts:{},pin:DEFAULT_PIN,updated:null});return;
       }
       const d=snap.data();
-      state={models:d.models||[],counts:d.counts||{},pin:d.pin||DEFAULT_PIN,updated:d.updated||null};
+      /* комплектуючі додаються до наявного документа, нічого з уже введеного не перезаписується */
+      if(!Array.isArray(d.parts)&&!partsSeeded){partsSeeded=true;docRef.update({parts:DEFAULT_PARTS}).catch(()=>{});}
+      /* перейменування: «Тримач для рушників HYBRO» → «Рейлінги для рушників HYBRO»; коди і кількості не змінюються */
+      if(Array.isArray(d.parts)&&d.parts.some(p=>p.name==='Тримач для рушників HYBRO')){
+        d.parts=d.parts.map(p=>p.name==='Тримач для рушників HYBRO'?Object.assign({},p,{name:'Рейлінги для рушників HYBRO'}):p);
+        docRef.update({parts:d.parts}).catch(()=>{});
+      }
+      if(Array.isArray(d.parts)&&d.parts.some(p=>withLen(p)!==p)){
+        d.parts=d.parts.map(withLen);docRef.update({parts:d.parts}).catch(()=>{});
+      }
+      state={models:d.models||[],counts:d.counts||{},parts:Array.isArray(d.parts)?d.parts:DEFAULT_PARTS,partCounts:d.partCounts||{},pin:d.pin||DEFAULT_PIN,updated:d.updated||null};
       online=true;
       setConn(true,snap.metadata.hasPendingWrites?'Зберігається…':'Підключено до бази');
       apply();
@@ -277,6 +331,14 @@ function writeCount(id,k,v){
   if(useLocal)return persistLocal();
   const FP=firebase.firestore.FieldPath,FV=firebase.firestore.FieldValue;
   docRef.update(new FP('counts',id,k),v===null?FV.delete():v,'updated',state.updated).catch(()=>toast('Не вдалося зберегти'));
+  flashSaved();
+}
+function writePart(id,v){
+  if(v===null)delete state.partCounts[id];else state.partCounts[id]=v;
+  state.updated=stamp();
+  if(useLocal)return persistLocal();
+  const FP=firebase.firestore.FieldPath,FV=firebase.firestore.FieldValue;
+  docRef.update(new FP('partCounts',id),v===null?FV.delete():v,'updated',state.updated).catch(()=>toast('Не вдалося зберегти'));
   flashSaved();
 }
 function writeFields(patch){
@@ -337,13 +399,40 @@ function sizes(){return [...new Set(state.models.map(m=>m.size))];}
 function renderTabs(){
   const ss=sizes();if(filter!=='all'&&!ss.includes(filter))filter='all';
   $('tabs').innerHTML=`<button class="tab${filter==='all'?' on':''}" data-f="all">Усі моделі</button>`+
-    ss.map(s=>`<button class="tab${filter===s?' on':''}" data-f="${esc(s)}">${esc(s)}</button>`).join('');
+    ss.map(s=>`<button class="tab${filter===s?' on':''}" data-f="${esc(s)}">${esc(s)}</button>`).join('')+
+    (state.parts.length?`<button class="tab${filter==='parts'?' on':''}" data-f="parts">Комплектуючі</button>`:'');
+}
+function partPhotoName(p){return p.photo||latinLook(p.code);}
+function partThumb(p){
+  const n=partPhotoName(p);
+  const c=[];['','img/'].forEach(d=>['png','jpg','jpeg','PNG','JPG'].forEach(e=>c.push(d+n+'.'+e)));
+  return `<div class="pic thumb"><img src="${c[0]}" alt="${esc(p.code)}" loading="lazy" data-i="0" data-c='${JSON.stringify(c)}' onerror="nextImg(this)" onload="trimImg(this)"><div class="ph">фото</div></div>`;
+}
+function partGroups(){
+  const g=[];const idx={};
+  state.parts.forEach(p=>{if(!(p.name in idx)){idx[p.name]=g.length;g.push({name:p.name,items:[]});}g[idx[p.name]].items.push(p);});
+  return g;
+}
+function groupDone(gr){return gr.items.every(p=>state.partCounts[p.id]!==undefined);}
+function renderParts(){
+  const show=(filter==='all'||filter==='parts')&&state.parts.length;
+  if(!show){$('parts').innerHTML='';return;}
+  $('parts').innerHTML=`<h3>Комплектуючі</h3><div class="pgrid">`+partGroups().map((gr,gi)=>{
+    const f=gr.items.filter(p=>state.partCounts[p.id]!==undefined).length,done=f===gr.items.length;
+    return `<div class="pcard${done?' done':''}" id="pg-${gi}">
+      <div class="title"><h2>${esc(gr.name)}</h2><span class="badge${done?' ok':''}" id="pb-${gi}">${done?'Заповнено':f+' / '+gr.items.length}</span></div>
+      ${gr.items.map(p=>`<div class="row"><div class="rl">${partThumb(p)}<span class="pcode">${esc(p.code)}</span>${p.desc?`<span class="pdesc">${esc(p.desc)}</span>`:''}</div>
+        <div class="step"><button data-p="${p.id}" data-d="-1" aria-label="Мінус">−</button>
+        <input inputmode="numeric" pattern="[0-9]*" placeholder="-" value="${state.partCounts[p.id]??''}" data-p="${p.id}">
+        <button data-p="${p.id}" data-d="1" aria-label="Плюс">+</button></div></div>`).join('')}
+    </div>`;}).join('')+`</div>`;
 }
 function cardStatus(id){
   const d=state.counts[id]||{};const f=FIELDS.filter(x=>d[x.k]!==undefined).length;
   return{f,done:f===FIELDS.length};
 }
 function renderGrid(){
+  if(filter==='parts'){$('grid').innerHTML='';return;}
   const list=state.models.filter(m=>filter==='all'||m.size===filter);
   if(!list.length){$('grid').innerHTML='<div class="empty">Моделей немає. Додайте їх через кнопку «Моделі».</div>';return;}
   $('grid').innerHTML=list.map(m=>{
@@ -373,6 +462,16 @@ function refreshValues(){
     const v=i.dataset.note?(d.note||''):(d[i.dataset.k]??'');
     if(String(i.value)!==String(v))i.value=v;
   });
+  document.querySelectorAll('#parts input[data-p]').forEach(i=>{
+    if(i===document.activeElement)return;
+    const v=state.partCounts[i.dataset.p]??'';if(String(i.value)!==String(v))i.value=v;
+  });
+  partGroups().forEach((gr,gi)=>{
+    const f=gr.items.filter(p=>state.partCounts[p.id]!==undefined).length,done=f===gr.items.length;
+    const c=$('pg-'+gi),b=$('pb-'+gi);
+    if(c)c.classList.toggle('done',done);
+    if(b){b.textContent=done?'Заповнено':f+' / '+gr.items.length;b.classList.toggle('ok',done);}
+  });
   state.models.forEach(m=>{
     const {f,done}=cardStatus(m.id);
     const c=$('c-'+m.id),b=$('b-'+m.id);
@@ -384,15 +483,16 @@ function totals(){
   const t={body:0,w:0,b:0,g:0};let full=0;
   state.models.forEach(m=>{const d=state.counts[m.id]||{};FIELDS.forEach(x=>{if(d[x.k]!==undefined)t[x.k]+=d[x.k];});if(cardStatus(m.id).done)full++;});
   $('tBody').textContent=t.body;$('tW').textContent=t.w;$('tB').textContent=t.b;$('tG').textContent=t.g;
-  $('prog').textContent=`Повністю заповнено моделей: ${full} з ${state.models.length}`;
+  const pf=state.parts.filter(p=>state.partCounts[p.id]!==undefined).length;
+  $('prog').textContent=`Повністю заповнено моделей: ${full} з ${state.models.length}`+(state.parts.length?` · комплектуючих: ${pf} з ${state.parts.length}`:'');
   if(state.updated&&state.updated.at){
     const dt=new Date(state.updated.at);
     $('saved').textContent=`Останні зміни: ${state.updated.who} · ${dt.toLocaleDateString('uk-UA',{day:'2-digit',month:'2-digit'})} ${dt.toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit'})}`;
   }
 }
 function apply(){
-  const sig=JSON.stringify(state.models);
-  if(sig!==lastModelsSig){lastModelsSig=sig;renderTabs();renderGrid();}
+  const sig=JSON.stringify([state.models,state.parts]);
+  if(sig!==lastModelsSig){lastModelsSig=sig;renderTabs();renderGrid();renderParts();}
   else refreshValues();
   totals();
   if($('adminModal').classList.contains('on'))renderAdmin();
@@ -435,9 +535,27 @@ $('grid').addEventListener('input',e=>{
   refreshValues();totals();
   queue(i.dataset.m,i.dataset.k,v);
 });
+const ptimers={};
+function queuePart(id,v){clearTimeout(ptimers[id]);ptimers[id]=setTimeout(()=>writePart(id,v),450);}
+$('parts').addEventListener('click',e=>{
+  const pic=e.target.closest('.pic');
+  if(pic){const im=pic.querySelector('img');if(im){$('lbImg').src=im.dataset.full||im.src;$('lb').classList.add('on');}return;}
+  const btn=e.target.closest('button[data-d]');if(!btn)return;
+  const id=btn.dataset.p,inp=btn.parentNode.querySelector('input');
+  const cur=inp.value===''?0:parseInt(inp.value,10)||0;
+  const nv=Math.max(0,cur+ +btn.dataset.d);
+  inp.value=nv;state.partCounts[id]=nv;refreshValues();totals();queuePart(id,nv);
+});
+$('parts').addEventListener('input',e=>{
+  const i=e.target;if(!i.dataset.p)return;
+  i.value=i.value.replace(/\D/g,'');
+  const v=i.value===''?null:parseInt(i.value,10);
+  if(v===null)delete state.partCounts[i.dataset.p];else state.partCounts[i.dataset.p]=v;
+  refreshValues();totals();queuePart(i.dataset.p,v);
+});
 $('tabs').addEventListener('click',e=>{
   const t=e.target.closest('.tab');if(!t)return;
-  filter=t.dataset.f;renderTabs();renderGrid();
+  filter=t.dataset.f;renderTabs();renderGrid();renderParts();
 });
 $('lb').addEventListener('click',()=>$('lb').classList.remove('on'));
 document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>b.closest('.modal').classList.remove('on')));
@@ -467,6 +585,14 @@ function report(){
     });
   });
   lines.push('',`Разом: корпуси ${t.body} | скло біле ${t.w}, чорне ${t.b}, графіт ${t.g}`);
+  if(state.parts.length){
+    lines.push('','— Комплектуючі —');
+    partGroups().forEach(gr=>{
+      lines.push(`${gr.name}: `+gr.items.map(p=>`${p.code}${p.desc?' ('+p.desc+')':''} ${state.partCounts[p.id]??'-'}`).join(', '));
+      const miss=gr.items.filter(p=>state.partCounts[p.id]===undefined).map(p=>p.code);
+      if(miss.length)missing.push(`${gr.name}: ${miss.join(', ')}`);
+    });
+  }
   if(missing.length)lines.push('','"-" = не пораховано');
   return{text:lines.join('\n'),missing};
 }
@@ -513,6 +639,14 @@ function renderAdmin(){
     <button class="ib" data-down="${i}" ${i===ms.length-1?'disabled':''} aria-label="Вниз">↓</button>
     <button class="ib del" data-del="${i}" aria-label="Видалити">✕</button></div>`).join('')
     :'<div class="mrow"><div class="nm" style="color:var(--ink3)">Список порожній</div></div>';
+  const ps=state.parts;
+  $('plist').innerHTML=ps.length?ps.map((p,i)=>`<div class="mrow">
+    <div class="nm"><b>${esc(p.code)}${p.desc?' · '+esc(p.desc):''}</b><small>${esc(p.name)} · фото: ${esc(partPhotoName(p))}.png</small></div>
+    <button class="ib" data-up="${i}" ${i===0?'disabled':''} aria-label="Вгору">↑</button>
+    <button class="ib" data-down="${i}" ${i===ps.length-1?'disabled':''} aria-label="Вниз">↓</button>
+    <button class="ib del" data-del="${i}" aria-label="Видалити">✕</button></div>`).join('')
+    :'<div class="mrow"><div class="nm" style="color:var(--ink3)">Список порожній</div></div>';
+  $('partNames').innerHTML=[...new Set(ps.map(p=>p.name))].map(n=>`<option value="${esc(n)}">`).join('');
 }
 function slug(s){
   const map={а:'a',б:'b',в:'v',г:'h',ґ:'g',д:'d',е:'e',є:'ye',ж:'zh',з:'z',и:'y',і:'i',ї:'yi',й:'y',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'kh',ц:'ts',ч:'ch',ш:'sh',щ:'shch',ь:'',ю:'yu',я:'ya'};
@@ -545,14 +679,41 @@ $('mlist').addEventListener('click',e=>{
   }
   renderAdmin();
 });
+$('addPart').addEventListener('click',()=>{
+  const name=$('newPart').value.trim(),code=$('newCode').value.trim(),desc=$('newDesc').value.trim(),photo=$('newPhoto').value.trim().replace(/\.(png|jpe?g)$/i,'');
+  if(!name||!code)return toast('Вкажіть назву і варіант');
+  const id=slug(name+'-'+code)||('part-'+Date.now());
+  if(state.parts.some(p=>p.id===id||(p.name===name&&p.code===code)))return toast('Така позиція вже є');
+  const parts=[...state.parts];
+  let at=-1;parts.forEach((p,i)=>{if(p.name===name)at=i;});
+  const np={id,name,code};if(desc)np.desc=desc;if(photo)np.photo=photo;
+  parts.splice(at<0?parts.length:at+1,0,np);
+  writeFields({parts});
+  $('newCode').value='';$('newDesc').value='';$('newPhoto').value='';$('newCode').focus();
+  toast(`Додано: ${code}`);renderAdmin();
+});
+$('plist').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const parts=[...state.parts];
+  if(b.dataset.up!==undefined){const i=+b.dataset.up;[parts[i-1],parts[i]]=[parts[i],parts[i-1]];writeFields({parts});}
+  else if(b.dataset.down!==undefined){const i=+b.dataset.down;[parts[i+1],parts[i]]=[parts[i],parts[i+1]];writeFields({parts});}
+  else if(b.dataset.del!==undefined){
+    const i=+b.dataset.del,p=parts[i];
+    if(!confirm(`Прибрати ${p.name} ${p.code}? Внесена кількість для неї теж зникне.`))return;
+    parts.splice(i,1);
+    const partCounts=Object.assign({},state.partCounts);delete partCounts[p.id];
+    writeFields({parts,partCounts});toast(`Прибрано: ${p.code}`);
+  }
+  renderAdmin();
+});
 $('pinSave').addEventListener('click',()=>{
   const p=$('newPin').value.trim();
   if(!/^\d{4}$/.test(p))return toast('PIN має бути з 4 цифр');
   writeFields({pin:p});$('newPin').value='';toast('PIN змінено');
 });
 $('resetBtn').addEventListener('click',()=>{
-  if(!confirm('Обнулити всі кількості і примітки для нового підрахунку? Моделі залишаться.'))return;
-  writeFields({counts:{}});toast('Кількості обнулено');
+  if(!confirm('Обнулити всі кількості, комплектуючі і примітки для нового підрахунку? Моделі і перелік комплектуючих залишаться.'))return;
+  writeFields({counts:{},partCounts:{}});toast('Кількості обнулено');
 });
 
 /* ===== Старт ===== */
