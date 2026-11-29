@@ -241,6 +241,10 @@ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 
 /* ===== Сховище ===== */
 function setConn(st,txt){$('dot').className='dot '+(st===true?'on':st===false?'off':'');$('connTxt').textContent=txt;}
+function loadLocal(){
+  try{const r=localStorage.getItem(LOCAL_KEY);if(r)state=JSON.parse(r);}catch(_){}
+  if(!state.models||!state.models.length)state={models:DEFAULT_MODELS,counts:state.counts||{},pin:DEFAULT_PIN,updated:null};
+}
 function initStore(){
   try{
     if(typeof firebase==='undefined')throw new Error('no sdk');
@@ -256,11 +260,9 @@ function initStore(){
       online=true;
       setConn(true,snap.metadata.hasPendingWrites?'Зберігається…':'Підключено до бази');
       apply();
-    },err=>{setConn(false,'Немає доступу до бази: '+(err.code||'помилка'));});
+    },err=>{useLocal=true;loadLocal();setConn(false,'Немає доступу до бази ('+(err.code||'помилка')+') - дані поки лише на цьому пристрої');apply();});
   }catch(e){
-    useLocal=true;
-    try{const r=localStorage.getItem(LOCAL_KEY);if(r)state=JSON.parse(r);}catch(_){}
-    if(!state.models||!state.models.length)state={models:DEFAULT_MODELS,counts:{},pin:DEFAULT_PIN,updated:null};
+    useLocal=true;loadLocal();
     setConn(false,'Немає зв\'язку з базою - дані лише на цьому пристрої');
     apply();
   }
@@ -286,8 +288,11 @@ function flashSaved(){$('saved').textContent='Збережено · '+new Date()
 
 /* ===== Відображення ===== */
 /* Фото шукаються за кількома варіантами назви: Edge-900.png, edge-900.jpg, у корені або в img/ */
+/* кирилиця, схожа на латиницю (М, С, Т...), замінюється на латинські літери, щоб назва збігалась з файлом */
+function latinLook(t){const map={'А':'A','В':'B','Е':'E','К':'K','М':'M','Н':'H','О':'O','Р':'P','С':'C','Т':'T','Х':'X','І':'I','а':'a','е':'e','о':'o','р':'p','с':'c','х':'x','і':'i'};return t.split('').map(c=>map[c]||c).join('');}
 function imgCandidates(m,suffix){
-  const names=[...new Set([m.name+'-'+m.size,m.id,m.name.toLowerCase()+'-'+m.size])];
+  const lat=latinLook(m.name);
+  const names=[...new Set([m.name+'-'+m.size,lat+'-'+m.size,m.id,m.name.toLowerCase()+'-'+m.size,lat.toLowerCase()+'-'+m.size])];
   const exts=suffix?['jpg','png','jpeg','JPG','PNG']:['png','jpg','jpeg','PNG','JPG'];
   const out=[];
   ['','img/'].forEach(dir=>names.forEach(n=>exts.forEach(e=>out.push(dir+n+suffix+'.'+e))));
@@ -298,10 +303,35 @@ function nextImg(el){
   if(i>=list.length){el.remove();return;}
   el.dataset.i=i;el.src=list[i];
 }
+/* обрізає порожні білі/прозорі поля навколо картинки, щоб модель і схема стояли по центру */
+function trimImg(el){
+  if(el.dataset.trim)return;el.dataset.trim=1;
+  try{
+    const W=el.naturalWidth,H=el.naturalHeight;if(!W||!H)return;
+    const k=Math.min(1,300/Math.max(W,H)),w=Math.max(1,Math.round(W*k)),h=Math.max(1,Math.round(H*k));
+    const c=document.createElement('canvas');c.width=w;c.height=h;
+    const x=c.getContext('2d');x.drawImage(el,0,0,w,h);
+    const d=x.getImageData(0,0,w,h).data;
+    let x0=w,y0=h,x1=-1,y1=-1;
+    for(let y=0;y<h;y++)for(let i=0;i<w;i++){
+      const p=(y*w+i)*4;
+      if(d[p+3]>16&&!(d[p]>242&&d[p+1]>242&&d[p+2]>242)){if(i<x0)x0=i;if(i>x1)x1=i;if(y<y0)y0=y;if(y>y1)y1=y;}
+    }
+    if(x1<0)return;
+    const pad=Math.round(Math.max(x1-x0,y1-y0)*0.04);
+    x0=Math.max(0,x0-pad);y0=Math.max(0,y0-pad);x1=Math.min(w-1,x1+pad);y1=Math.min(h-1,y1+pad);
+    if(x0<2&&y0<2&&x1>w-3&&y1>h-3)return;
+    const sx=x0/k,sy=y0/k,sw=(x1-x0+1)/k,sh=(y1-y0+1)/k;
+    const s2=Math.min(1,900/Math.max(sw,sh));
+    const o=document.createElement('canvas');o.width=Math.round(sw*s2);o.height=Math.round(sh*s2);
+    o.getContext('2d').drawImage(el,sx,sy,sw,sh,0,0,o.width,o.height);
+    el.dataset.full=el.src;el.src=o.toDataURL('image/png');
+  }catch(e){}
+}
 function imgTag(m,suffix,cap){
   const c=imgCandidates(m,suffix);
-  return `<div class="pic"><img src="${c[0]}" alt="${cap}" loading="lazy" data-i="0" data-c='${JSON.stringify(c)}' onerror="nextImg(this)">
-    <div class="ph"><b>${cap}</b>${esc(m.name)}-${esc(m.size)}${suffix}.${suffix?'jpg':'png'}</div><span class="cap">${cap}</span></div>`;
+  return `<div class="pic"><img src="${c[0]}" alt="${cap}" loading="lazy" data-i="0" data-c='${JSON.stringify(c)}' onerror="nextImg(this)" onload="trimImg(this)">
+    <div class="ph"><b>${cap}</b>${esc(latinLook(m.name))}-${esc(m.size)}${suffix}.${suffix?'jpg':'png'}</div><span class="cap">${cap}</span></div>`;
 }
 function sizes(){return [...new Set(state.models.map(m=>m.size))];}
 function renderTabs(){
@@ -393,7 +423,7 @@ $('grid').addEventListener('click',e=>{
     queue(id,k,nv);return;
   }
   const pic=e.target.closest('.pic');
-  if(pic){const im=pic.querySelector('img');if(im){$('lbImg').src=im.src;$('lb').classList.add('on');}}
+  if(pic){const im=pic.querySelector('img');if(im){$('lbImg').src=im.dataset.full||im.src;$('lb').classList.add('on');}}
 });
 $('grid').addEventListener('input',e=>{
   const i=e.target;if(!i.dataset.m)return;
@@ -478,7 +508,7 @@ function openAdmin(){renderAdmin();$('adminModal').classList.add('on');}
 function renderAdmin(){
   const ms=state.models;
   $('mlist').innerHTML=ms.length?ms.map((m,i)=>`<div class="mrow">
-    <div class="nm"><b>${esc(m.name)} ${esc(m.size)}</b><small>фото: ${esc(m.name)}-${esc(m.size)}.png · схема: ${esc(m.name)}-${esc(m.size)}-s.jpg</small></div>
+    <div class="nm"><b>${esc(m.name)} ${esc(m.size)}</b><small>фото: ${esc(latinLook(m.name))}-${esc(m.size)}.png · схема: ${esc(latinLook(m.name))}-${esc(m.size)}-s.jpg</small></div>
     <button class="ib" data-up="${i}" ${i===0?'disabled':''} aria-label="Вгору">↑</button>
     <button class="ib" data-down="${i}" ${i===ms.length-1?'disabled':''} aria-label="Вниз">↓</button>
     <button class="ib del" data-del="${i}" aria-label="Видалити">✕</button></div>`).join('')
