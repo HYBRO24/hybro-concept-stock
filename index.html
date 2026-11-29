@@ -146,7 +146,7 @@ h1{font-size:24px;font-weight:600;margin:4px 0 6px;letter-spacing:-.01em}
 
   <div class="tabs" id="tabs"></div>
 
-  <div class="legend">
+  <div class="legend" id="legend">
     <span><i class="sw w"></i>Скло біле</span>
     <span><i class="sw b"></i>Скло чорне</span>
     <span><i class="sw g"></i>Скло графіт</span>
@@ -156,7 +156,7 @@ h1{font-size:24px;font-weight:600;margin:4px 0 6px;letter-spacing:-.01em}
 
   <div class="parts" id="parts"></div>
 
-  <div class="totals">
+  <div class="totals" id="totalsBox">
     <h3>Разом на складі</h3>
     <div class="tgrid">
       <div><b id="tBody">0</b><span>Корпуси</span></div>
@@ -397,7 +397,7 @@ function imgTag(m,suffix,cap){
 }
 function sizes(){return [...new Set(state.models.map(m=>m.size))];}
 function renderTabs(){
-  const ss=sizes();if(filter!=='all'&&!ss.includes(filter))filter='all';
+  const ss=sizes();if(filter!=='all'&&!(filter==='parts'&&state.parts.length)&&!ss.includes(filter))filter='all';
   $('tabs').innerHTML=`<button class="tab${filter==='all'?' on':''}" data-f="all">Усі моделі</button>`+
     ss.map(s=>`<button class="tab${filter===s?' on':''}" data-f="${esc(s)}">${esc(s)}</button>`).join('')+
     (state.parts.length?`<button class="tab${filter==='parts'?' on':''}" data-f="parts">Комплектуючі</button>`:'');
@@ -415,6 +415,7 @@ function partGroups(){
 }
 function groupDone(gr){return gr.items.every(p=>state.partCounts[p.id]!==undefined);}
 function renderParts(){
+  const po=filter==='parts';$('legend').style.display=po?'none':'';$('totalsBox').style.display=po?'none':'';
   const show=(filter==='all'||filter==='parts')&&state.parts.length;
   if(!show){$('parts').innerHTML='';return;}
   $('parts').innerHTML=`<h3>Комплектуючі</h3><div class="pgrid">`+partGroups().map((gr,gi)=>{
