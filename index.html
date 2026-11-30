@@ -264,7 +264,10 @@ function withLen(p){
   if(!p.desc||p.desc===LEN[String(p.code)[0]])return p.desc===d?p:Object.assign({},p,{desc:d});
   return p;
 }
-const DEFAULT_PARTS=['SS','MS','LS','SB','MB','LB'].map(c=>({id:'trymach-'+c.toLowerCase(),name:'Рейлінги для рушників HYBRO',code:c,desc:railDesc(c),photo:railPhoto(c)}));
+/* додано 30.11: дистанційки 42 мм */
+const DIST_PARTS=[{id:'dystantsiyky-s',name:'Дистанційки',code:'S',desc:'42 мм · сатин',photo:'Dist-S'},{id:'dystantsiyky-b',name:'Дистанційки',code:'B',desc:'42 мм · чорний',photo:'Dist-B'}];
+function addNewParts(parts){const out=[...parts];DIST_PARTS.forEach(n=>{if(!out.some(p=>p.id===n.id))out.push(n);});return out;}
+const DEFAULT_PARTS=['SS','MS','LS','SB','MB','LB'].map(c=>({id:'trymach-'+c.toLowerCase(),name:'Рейлінги для рушників HYBRO',code:c,desc:railDesc(c),photo:railPhoto(c)})).concat(DIST_PARTS);
 const FIELDS=[
   {k:'body',label:'Корпус',sw:'',group:'Корпус'},
   {k:'w',label:'Біле',sw:'w',group:'Скло'},
@@ -287,6 +290,7 @@ function loadLocal(){
   if(!Array.isArray(state.parts))state.parts=DEFAULT_PARTS;
   state.parts=state.parts.map(p=>p.name==='Тримач для рушників HYBRO'?Object.assign({},p,{name:'Рейлінги для рушників HYBRO'}):p);
   state.parts=state.parts.map(withLen);
+  if((state.partsV||1)<2){state.parts=addNewParts(state.parts);state.partsV=2;}
   state.partCounts=state.partCounts||{};
 }
 function initStore(){
@@ -297,7 +301,7 @@ function initStore(){
     docRef=db.collection(DOC_PATH[0]).doc(DOC_PATH[1]);
     docRef.onSnapshot({includeMetadataChanges:true},snap=>{
       if(!snap.exists){
-        docRef.set({models:DEFAULT_MODELS,counts:{},parts:DEFAULT_PARTS,partCounts:{},pin:DEFAULT_PIN,updated:null});return;
+        docRef.set({models:DEFAULT_MODELS,counts:{},parts:DEFAULT_PARTS,partsV:2,partCounts:{},pin:DEFAULT_PIN,updated:null});return;
       }
       const d=snap.data();
       /* комплектуючі додаються до наявного документа, нічого з уже введеного не перезаписується */
@@ -309,6 +313,9 @@ function initStore(){
       }
       if(Array.isArray(d.parts)&&d.parts.some(p=>withLen(p)!==p)){
         d.parts=d.parts.map(withLen);docRef.update({parts:d.parts}).catch(()=>{});
+      }
+      if(Array.isArray(d.parts)&&(d.partsV||1)<2){
+        d.parts=addNewParts(d.parts);d.partsV=2;docRef.update({parts:d.parts,partsV:2}).catch(()=>{});
       }
       state={models:d.models||[],counts:d.counts||{},parts:Array.isArray(d.parts)?d.parts:DEFAULT_PARTS,partCounts:d.partCounts||{},pin:d.pin||DEFAULT_PIN,updated:d.updated||null};
       online=true;
